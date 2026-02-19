@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Меттэм ЗКП-2: Mobile Realism</title>
+    <style>
+        body { 
+            background: #08080c; color: white; font-family: 'Segoe UI', sans-serif;
+            margin: 0; display: flex; flex-direction: column; align-items: center; 
+            justify-content: center; height: 100vh; overflow: hidden; touch-action: none;
+        }
+        
+        #timer { font-family: monospace; font-size: 2.5rem; margin-bottom: 20px; color: #fff; text-shadow: 0 0 10px rgba(255,255,255,0.5); }
+        
+        /* Корпус замка */
+        .lock-case {
+            background: #1a1a1f; padding: 25px; border-radius: 30px;
+            border: 4px solid #444; box-shadow: 0 15px 40px rgba(0,0,0,0.8);
+            display: grid; grid-template-columns: repeat(5, 1fr); gap: 15px;
+            position: relative; transition: border-color 0.3s, box-shadow 0.3s;
+        }
+
+        /* Кнопки */
+        .btn {
+            width: 65px; height: 65px; background: radial-gradient(circle, #4a4a5a, #2a2a35);
+            border-radius: 50%; border: 2px solid #888; color: white;
+            font-size: 1.6rem; font-weight: bold; display: flex;
+            align-items: center; justify-content: center; user-select: none;
+            box-shadow: 0 8px 0 #15151a, 0 10px 15px rgba(0,0,0,0.5);
+            transition: transform 0.1s, box-shadow 0.1s, background 0.1s;
+            position: relative;
+        }
+
+        .btn.active {
+            transform: translateY(6px); box-shadow: 0 2px 0 #111;
+            background: radial-gradient(circle, #00ff64, #008f3a);
+            border-color: #fff; color: #000;
+        }
+
+        /* Экран победы */
+        #overlay {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95); flex-direction: column;
+            align-items: center; justify-content: center; text-align: center; z-index: 100;
+        }
+        h1 { color: #00ff64; font-size: 3.5rem; margin: 0; text-shadow: 0 0 20px rgba(0,255,100,0.5); }
+        .stats { font-size: 1.4rem; margin: 20px 0; color: #ccc; }
+        .combo { font-family: monospace; font-size: 2rem; color: #ffd700; margin-bottom: 35px; }
+        
+        button.retry {
+            padding: 18px 50px; font-size: 1.3rem; background: #0096ff;
+            border: none; color: white; border-radius: 12px; cursor: pointer;
+            box-shadow: 0 5px 15px rgba(0,150,255,0.4);
+        }
+        
+        #change-code {
+            position: absolute; top: 25px; left: 25px; padding: 12px 18px;
+            background: #2a2a3a; border: 1px solid #555; color: white; border-radius: 8px;
+            font-weight: bold; font-size: 0.9rem; z-index: 50;
+        }
+
+        /* Футер автора */
+        footer {
+            position: absolute; bottom: 20px; font-size: 1rem; color: #555;
+        }
+        footer a {
+            color: #0096ff; text-decoration: none; font-weight: bold;
+            transition: color 0.2s;
+        }
+        footer a:hover { color: #00ff64; }
+    </style>
+</head>
+<body>
+
+<button id="change-code" onclick="location.reload()">СМЕНИТЬ КОД</button>
+<div id="timer">0.00s</div>
+
+<div class="lock-case" id="lock">
+    <div class="btn" data-val="1">1</div><div class="btn" data-val="2">2</div><div class="btn" data-val="3">3</div><div class="btn" data-val="4">4</div><div class="btn" data-val="5">5</div>
+    <div class="btn" data-val="6">6</div><div class="btn" data-val="7">7</div><div class="btn" data-val="8">8</div><div class="btn" data-val="9">9</div><div class="btn" data-val="0">0</div>
+</div>
+
+<footer>
+    Сделано: <a href="https://t.me/tron1y" target="_blank">tron1y</a>
+</footer>
+
+<div id="overlay">
+    <h1>ВЗЛОМАНО!</h1>
+    <div class="stats" id="final-stats"></div>
+    <div class="combo" id="final-combo"></div>
+    <button class="retry" onclick="location.reload()">ЕЩЕ РАЗ</button>
+</div>
+
+<script>
+    // Инициализация звуков
+    const sndNajatie = new Audio('najatie.mp3');
+    const sndOtjatie = new Audio('otjatie.mp3');
+    const sndOpen = new Audio('OPEN.mp3');
+
+    function playSnd(audio) {
+        audio.currentTime = 0;
+        audio.play().catch(() => {});
+    }
+
+    let numButtons = parseInt(prompt("Количество кнопок в коде (1-10)?", "3")) || 3;
+    const secret = [];
+    while(secret.length < numButtons) {
+        let r = Math.floor(Math.random() * 10);
+        if(!secret.includes(r)) secret.push(r);
+    }
+    const secretSet = new Set(secret);
+    
+    let activeButtons = new Set();
+    let startTime = null;
+    let isFinished = false;
+
+    const btns = document.querySelectorAll('.btn');
+    const timerDisp = document.getElementById('timer');
+    const lockEl = document.getElementById('lock');
+
+    function handleState(val, isDown) {
+        if(isFinished) return;
+        if(!startTime && isDown) startTime = Date.now();
+
+        if(isDown && !activeButtons.has(val)) {
+            activeButtons.add(val);
+            playSnd(sndNajatie);
+        } else if (!isDown && activeButtons.has(val)) {
+            activeButtons.delete(val);
+            playSnd(sndOtjatie);
+        }
+
+        updateVisuals();
+        checkWin();
+    }
+
+    function updateVisuals() {
+        btns.forEach(b => {
+            const val = parseInt(b.dataset.val);
+            b.classList.toggle('active', activeButtons.has(val));
+        });
+    }
+
+    function checkWin() {
+        if(activeButtons.size === secretSet.size && [...secretSet].every(v => activeButtons.has(v))) {
+            win();
+        }
+    }
+
+    function win() {
+        isFinished = true;
+        playSnd(sndOpen);
+        if (navigator.vibrate) navigator.vibrate(200); 
+        const finalTime = ((Date.now() - startTime) / 1000).toFixed(2);
+        document.getElementById('overlay').style.display = 'flex';
+        document.getElementById('final-stats').innerText = `ВРЕМЯ: ${finalTime} сек`;
+        document.getElementById('final-combo').innerText = `[ ${secret.sort().join(', ')} ]`;
+        lockEl.style.borderColor = "#00ff64";
+        lockEl.style.boxShadow = "0 0 30px rgba(0,255,100,0.3)";
+    }
+
+    // Touch Support (Multi-touch)
+    lockEl.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        [...e.changedTouches].forEach(t => {
+            const el = document.elementFromPoint(t.clientX, t.clientY);
+            if(el && el.classList.contains('btn')) handleState(parseInt(el.dataset.val), true);
+        });
+    }, {passive: false});
+
+    lockEl.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        [...e.changedTouches].forEach(t => {
+            const el = document.elementFromPoint(t.clientX, t.clientY);
+            if(el && el.classList.contains('btn')) handleState(parseInt(el.dataset.val), false);
+        });
+    }, {passive: false});
+
+    // Mouse Support
+    btns.forEach(b => {
+        const val = parseInt(b.dataset.val);
+        b.onmousedown = () => handleState(val, true);
+        b.onmouseup = () => handleState(val, false);
+        b.onmouseleave = () => { if(activeButtons.has(val)) handleState(val, false); };
+    });
+
+    // Keyboard Support (1-0)
+    window.onkeydown = (e) => {
+        const key = e.key === '0' ? 0 : parseInt(e.key);
+        if(!isNaN(key)) handleState(key, true);
+    };
+    window.onkeyup = (e) => {
+        const key = e.key === '0' ? 0 : parseInt(e.key);
+        if(!isNaN(key)) handleState(key, false);
+    };
+
+    setInterval(() => {
+        if(startTime && !isFinished) {
+            timerDisp.innerText = ((Date.now() - startTime) / 1000).toFixed(2) + 's';
+        }
+    }, 50);
+</script>
+</body>
+</html>
